@@ -354,6 +354,12 @@ a:hover { color: var(--text-accent); }
   .dashboard-grid { grid-template-columns: repeat(2, 1fr); }
   .settings-grid { grid-template-columns: 1fr; }
   .tab-header h2 { font-size: 1.4rem; }
+  /* Tracker add/edit form: stack its two columns on phones instead of
+     squeezing each field to ~170px wide. The !important overrides the
+     form's inline flex/grid styles. */
+  #tracker-form { flex-direction: column !important; gap: 1rem !important; max-height: 75vh !important; }
+  #tracker-form > div:first-child { grid-template-columns: 1fr !important; }
+  #tracker-form .field-group { grid-column: span 1 !important; }
 }
 @media (max-width: 480px) {
   .dashboard-grid { grid-template-columns: 1fr; }

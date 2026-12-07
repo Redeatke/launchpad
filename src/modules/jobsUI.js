@@ -14,7 +14,7 @@ export async function initJobsTab() {
   const filterRole = document.getElementById('filter-role');
   const filterStatus = document.getElementById('filter-status');
   const filterSource = document.getElementById('filter-source');
-  const filterUsOnly = document.getElementById('filter-us-only');
+  const filterHideCitizenship = document.getElementById('filter-hide-citizenship');
 
   // Show loading
   grid.innerHTML = '<div class="loading-overlay"><div class="loading-spinner"></div> Loading jobs from GitHub...</div>';
@@ -24,7 +24,7 @@ export async function initJobsTab() {
   filterRole.addEventListener('change', applyFilters);
   filterStatus.addEventListener('change', applyFilters);
   filterSource.addEventListener('change', applyFilters);
-  filterUsOnly.addEventListener('change', applyFilters);
+  filterHideCitizenship.addEventListener('change', applyFilters);
 
   await loadJobs(false);
 }
@@ -48,7 +48,7 @@ function applyFilters() {
   const roleFilter = document.getElementById('filter-role').value.toLowerCase();
   const statusFilter = document.getElementById('filter-status').value;
   const sourceFilter = document.getElementById('filter-source').value;
-  const usOnlyFilter = document.getElementById('filter-us-only').checked;
+  const hideCitizenship = document.getElementById('filter-hide-citizenship').checked;
 
   filteredJobs = allJobs.filter(job => {
     if (search) {
@@ -59,12 +59,14 @@ function applyFilters() {
     if (statusFilter === 'open' && job.closed) return false;
     if (statusFilter === 'closed' && !job.closed) return false;
     if (sourceFilter && job.source !== sourceFilter) return false;
-    if (usOnlyFilter && !job.usOnly) return false;
+    // The 🇺🇸 flag in these listings means the role requires U.S. citizenship,
+    // so hiding those roles is the useful filter for a non-citizen applicant.
+    if (hideCitizenship && job.usOnly) return false;
     return true;
   });
 
   renderJobs(filteredJobs);
-  document.getElementById('jobs-result-count').textContent = `Showing ${filteredJobs.length} of ${allJobs.length} jobs`;
+  document.getElementById('jobs-result-count').textContent = `Showing ${Math.min(filteredJobs.length, 100)} of ${allJobs.length} jobs`;
 }
 
 function renderJobs(jobs) {
@@ -88,7 +90,7 @@ function renderJobs(jobs) {
       </div>
       <div class="job-tags">
         ${job.noSponsorship ? '<span class="job-tag warning">🛂 No Sponsorship</span>' : ''}
-        ${job.usOnly ? '<span class="job-tag us">🇺🇸 US Only</span>' : ''}
+        ${job.usOnly ? '<span class="job-tag us">🇺🇸 Requires US citizenship</span>' : ''}
       </div>
       <div class="job-actions">
         ${job.applyLink && !job.closed ? `<a href="${esc(job.applyLink)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Apply →</a>` : ''}

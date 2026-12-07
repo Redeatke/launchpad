@@ -6,6 +6,28 @@ import { esc } from '../utils/dom.js';
 
 const TRACKER_KEY = 'job_applications';
 
+function generateAppId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+  return 'app_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+}
+
+// Every application gets a stable id. Edit, delete and the inline status
+// dropdowns used to use the row's position in the *filtered* list to index
+// into the full list, so with any search or filter active they acted on the
+// wrong application. Rows saved before ids existed (seed data, old CSV
+// imports) get one assigned on first load.
+function ensureAppIds(apps) {
+  let changed = false;
+  apps.forEach(app => {
+    if (!app.id) { app.id = generateAppId(); changed = true; }
+  });
+  return changed;
+}
+
+function findAppIndex(apps, id) {
+  return apps.findIndex(a => a.id === id);
+}
+
 export async function initTracker() {
   const addAppBtn = document.getElementById('add-app-btn');
   const importBtn = document.getElementById('import-tracker-btn');
@@ -56,6 +78,9 @@ export function renderTracker() {
   
   let apps = storage.get(TRACKER_KEY, []);
 
+  // Migrate pre-id rows (seed data, older imports) once, then render.
+  if (ensureAppIds(apps)) storage.set(TRACKER_KEY, apps);
+
   // Filter
   const filtered = apps.filter(app => {
     if (search) {
@@ -85,7 +110,7 @@ export function renderTracker() {
     return;
   }
 
-  tbody.innerHTML = filtered.map((app, idx) => {
+  tbody.innerHTML = filtered.map((app) => {
     const resClass = getResponseClass(app.Response);
     const offerClass = getOfferClass(app.Offer);
     const appLink = app['Link to Job Advert'];
@@ -104,7 +129,7 @@ export function renderTracker() {
           ${app['Contact Name'] ? `<span title="${esc(app['Contact Email'])} / ${esc(app['Contact Phone'])}">${esc(app['Contact Name'])}</span>` : '—'}
         </td>
         <td>
-          <select class="status-pill inline-select ${resClass}" data-idx="${idx}" data-field="Response">
+          <select class="status-pill inline-select ${resClass}" data-id="${app.id}" data-field="Response">
             <option value="Nothing Yet" ${app.Response === 'Nothing Yet' || !app.Response ? 'selected' : ''}>Nothing Yet</option>
             <option value="Interviewing" ${app.Response === 'Interviewing' ? 'selected' : ''}>Interviewing</option>
             <option value="Offer" ${app.Response === 'Offer' ? 'selected' : ''}>Offer</option>
@@ -117,7 +142,7 @@ export function renderTracker() {
           ${app['Interview Date & Interviewer'] ? `<br/><span style="font-size: 0.7rem; color: var(--text-muted);">${esc(app['Interview Date & Interviewer'])}</span>` : (app['Interview Stage'] ? '' : '—')}
         </td>
         <td>
-          <select class="status-pill inline-select ${offerClass}" data-idx="${idx}" data-field="Offer">
+          <select class="status-pill inline-select ${offerClass}" data-id="${app.id}" data-field="Offer">
             <option value="Pending" ${app.Offer === 'Pending' || !app.Offer ? 'selected' : ''}>Pending</option>
             <option value="No" ${app.Offer === 'No' ? 'selected' : ''}>No</option>
             <option value="Yes" ${app.Offer === 'Yes' ? 'selected' : ''}>Offer Received</option>
@@ -127,8 +152,8 @@ export function renderTracker() {
           ${esc(app.Notes) || '—'}
         </td>
         <td style="text-align: center;">
-          <button class="btn btn-ghost btn-sm edit-app-btn" data-idx="${idx}" style="padding: 0.2rem 0.4rem;">✏️</button>
-          <button class="btn btn-ghost btn-sm delete-app-btn" data-idx="${idx}" style="padding: 0.2rem 0.4rem; color: var(--danger);">🗑️</button>
+          <button class="btn btn-ghost btn-sm edit-app-btn" data-id="${app.id}" style="padding: 0.2rem 0.4rem;">✏️</button>
+          <button class="btn btn-ghost btn-sm delete-app-btn" data-id="${app.id}" style="padding: 0.2rem 0.4rem; color: var(--danger);">🗑️</button>
         </td>
       </tr>
     `;
@@ -136,21 +161,22 @@ export function renderTracker() {
 
   // Attach action listeners
   tbody.querySelectorAll('.edit-app-btn').forEach(btn => {
-    btn.addEventListener('click', () => openAppModal(parseInt(btn.dataset.idx)));
+    btn.addEventListener('click', () => openAppModal(btn.dataset.id));
   });
   tbody.querySelectorAll('.delete-app-btn').forEach(btn => {
-    btn.addEventListener('click', () => deleteApplication(parseInt(btn.dataset.idx)));
+    btn.addEventListener('click', () => deleteApplication(btn.dataset.id));
   });
   
   // Attach inline select listeners
   tbody.querySelectorAll('.inline-select').forEach(select => {
     select.addEventListener('change', (e) => {
-      const idx = parseInt(e.target.dataset.idx);
+      const id = e.target.dataset.id;
       const field = e.target.dataset.field;
       const value = e.target.value;
       
       let apps = storage.get(TRACKER_KEY, []);
-      if (apps[idx]) {
+      const idx = findAppIndex(apps, id);
+      if (idx !== -1) {
         apps[idx][field] = value;
         storage.set(TRACKER_KEY, apps);
         renderTracker();
@@ -203,7 +229,7 @@ function getOfferClass(offer) {
 }
 
 // ===== Edit / Add Modal =====
-export function openAppModal(index = null) {
+export function openAppModal(appId = null) {
   const overlay = document.getElementById('modal-overlay');
   const title = document.getElementById('modal-title');
   const body = document.getElementById('modal-body');
@@ -211,8 +237,10 @@ export function openAppModal(index = null) {
   const closeBtn = document.getElementById('modal-close-btn');
 
   let apps = storage.get(TRACKER_KEY, []);
-  const isEdit = index !== null;
-  const app = isEdit ? apps[index] : {
+  const editIdx = appId !== null && appId !== undefined ? findAppIndex(apps, appId) : -1;
+  const isEdit = editIdx !== -1;
+  const app = isEdit ? apps[editIdx] : {
+    id: generateAppId(),
     Company: '', 'Role Title': '', Type: 'Internship', 'Salary / Rate': '',
     'Link to Job Advert': '', 'Application Date': new Date().toISOString().split('T')[0],
     'Contact Name': '', 'Contact Email': '', 'Contact Phone': '',
@@ -350,6 +378,7 @@ export function openAppModal(index = null) {
     if (!form.reportValidity()) return;
 
     const updatedApp = {
+      id: app.id,
       Company: document.getElementById('form-company').value.trim(),
       'Role Title': document.getElementById('form-role').value.trim(),
       Type: document.getElementById('form-type').value,
@@ -363,11 +392,15 @@ export function openAppModal(index = null) {
       'Interview Stage': document.getElementById('form-interview-stage').value.trim(),
       'Interview Date & Interviewer': document.getElementById('form-interview-info').value.trim(),
       Offer: document.getElementById('form-offer').value,
-      Notes: document.getElementById('form-notes').value.trim()
+      Notes: document.getElementById('form-notes').value.trim(),
+      // Keep the original job description: the form never edits it, but
+      // dropping it here is what made the "Original Job Description" panel
+      // stay empty after any edit.
+      JobDescription: app.JobDescription || ''
     };
 
     if (isEdit) {
-      apps[index] = updatedApp;
+      apps[editIdx] = updatedApp;
     } else {
       apps.push(updatedApp);
     }
@@ -379,8 +412,10 @@ export function openAppModal(index = null) {
   });
 }
 
-function deleteApplication(idx) {
+function deleteApplication(appId) {
   let apps = storage.get(TRACKER_KEY, []);
+  const idx = findAppIndex(apps, appId);
+  if (idx === -1) return;
   const app = apps[idx];
   if (confirm(`Are you sure you want to remove the application for ${app.Company}?`)) {
     apps.splice(idx, 1);
@@ -518,6 +553,7 @@ function importMappedData(rows) {
       
       if (!isDup) {
         existing.push({
+          id: generateAppId(),
           Company: company,
           'Role Title': role,
           Type: getVal(['Type', 'Job Type', 'Employment Type']) || 'Internship',
