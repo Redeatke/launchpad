@@ -4,29 +4,9 @@ import Papa from 'papaparse';
 import { callOpenAI, getOpenAIKey } from '../utils/openai.js';
 import { esc } from '../utils/dom.js';
 
+import { generateAppId, ensureAppIds, findAppIndex } from './application-ids.js';
+
 const TRACKER_KEY = 'job_applications';
-
-function generateAppId() {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
-  return 'app_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-}
-
-// Every application gets a stable id. Edit, delete and the inline status
-// dropdowns used to use the row's position in the *filtered* list to index
-// into the full list, so with any search or filter active they acted on the
-// wrong application. Rows saved before ids existed (seed data, old CSV
-// imports) get one assigned on first load.
-function ensureAppIds(apps) {
-  let changed = false;
-  apps.forEach(app => {
-    if (!app.id) { app.id = generateAppId(); changed = true; }
-  });
-  return changed;
-}
-
-function findAppIndex(apps, id) {
-  return apps.findIndex(a => a.id === id);
-}
 
 export async function initTracker() {
   const addAppBtn = document.getElementById('add-app-btn');
